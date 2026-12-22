@@ -282,6 +282,7 @@ function tipoCorrecao(corr,juros){
   if(corr==='Selic')return 'SELIC';
   return 'Inflação';
 }
+function numPct(v){const n=parseFloat(String(v??'').replace(',','.'));return isNaN(n)?0:n;}
 function penalizacao(v){for(const [lim,p] of P.penal){if(v<=lim)return p;}return 0;}
 function cessaoPct(v){if(v<P.cessaoMin)return null;for(const [lim,p] of P.cessao){if(v<lim)return p;}return 1;}
 function irDe(cr){if(cr.ir==='3%')return cr.bruto*.03;if(cr.ir==='PJ 1,5%')return cr.bruto*.015;return 0;}
@@ -405,6 +406,7 @@ function calcCard(c){
     if(c.vaas)incs.push(['Risco do cliente (VAAS - Incremento Final)',c.vaas]);
     if(cr.tipo==='Condenação'&&c.vaasAutor)incs.push(['Risco do autor (VAAS - Incremento Final Autor)',c.vaasAutor]);
     if(c.incExc)incs.push(['Análise de Exceções',c.incExc]);
+    const iec=numPct(c.incExcCli);if(iec)incs.push(['Exceção do cliente (informado pela closer)',iec]);
     if(INC_TRIB[c.tribunal])incs.push(['Tribunal e vara (módulo Tribunais)',INC_TRIB[c.tribunal]]);
     if(cr.tipo==='Honorários dativos'&&c.revel)incs.push(['Política: dativo com réu revel',P.incDativo]);
     if(c.creta)incs.push(['Política: processo no Creta',P.incCreta]);
@@ -652,7 +654,7 @@ function renderAvulsa(p){
   const c=p.card,k=p.calc;
   if(k.prec){const q=c.precatorio,r=k.creditos[0],o=p.ofertas[0];
     return `<div class="card"><h3>Dados do caso: precatório ${tag('A partir do corte 3','t-corte')}</h3><div class="grid g4">${kv('Fase',esc(q.fase))}${kv('Inscrito no orçamento?',q.inscrito)}${kv(q.inscrito==='Sim'?'Ano do orçamento':'Ano previsto',q.ano)}${kv('Expedido ou migrado?',q.expedido+(q.expedido==='Sim'?', '+q.mes:''))}</div></div>
-    <div class="card" style="margin-top:16px"><h3>Resultado</h3><div class="help">Deságio informado na criação manual. O cálculo do precatório não está simulado neste rascunho.</div><div class="table-wrap"><table><thead><tr><th>Crédito</th><th class="num">Valor bruto</th><th class="num">IR</th><th class="num">Valor líquido</th><th class="num">Deságio ofertado</th><th class="num">Valor ofertado</th></tr></thead><tbody><tr><td><b>Precatório</b></td><td class="num">${brl(r.bruto)}</td><td class="num">${brl(r.ir)}</td><td class="num">${brl(r.liq)}</td><td class="num"><b>${pct(o.desagio)}</b></td><td class="num"><b>${brl(o.valor)}</b></td></tr></tbody></table></div></div>`;}
+    <div class="card" style="margin-top:16px"><h3>Resultado</h3><div class="help">Deságio informado na criação manual. O cálculo do precatório não está simulado neste rascunho.</div><div class="table-wrap"><table><thead><tr><th>Crédito</th><th class="num">Valor bruto</th><th class="num">IR</th><th class="num">Valor líquido</th><th class="num">Deságio ofertado</th><th class="num">Valor ofertado</th></tr></thead><tbody><tr><td><b>Precatório</b></td><td class="num">${brl(r.bruto)}</td><td class="num">${brl(r.ir)}</td><td class="num">${brl(r.liq)}</td><td class="num"><b>${pct(o.desagio)}</b></td><td class="num"><b>${brl(o.valor)}</b></td></tr></tbody></table></div>${numPct(c.incExcCli)?`<div class="line" style="margin-top:8px"><span class="l">Exceção do cliente (informado pela closer)</span><span class="r">+${pct(numPct(c.incExcCli))}</span></div>`:''}</div>`;}
   const dados=`<div class="card"><h3>Dados do caso</h3><div class="help">Lidos do card. Campos da Análise vêm da Reanálise e, se vazios, da Primeira análise.</div><div class="grid g4">
     ${kv('Tipo de devedor',c.tipoDevedor)}${kv('Devedor',esc(c.devedor))}${kv('Tribunal e UF',c.tribunal+' / '+c.uf)}${kv('Vara ou juizado',c.rito+', '+esc(c.vara))}
     ${kv('Etapa do processo',esc(c.fase))}${kv('Correção e juros',esc(c.correcao)+', juros '+esc(c.juros),'Tabela: '+k.corr)}${kv('Modelo',esc(c.modelo),'Etiquetas do card')}${kv('Créditos',c.creditos.map(x=>x.tipo).join(' e '),c.creditoOrigem||'Crédito pretendido do card, exceção do cliente ou padrão')}
@@ -805,8 +807,13 @@ const EDIT_FIELDS=[
 ];
 let EDIT=null;
 function openEdit(id){
-  const p=get(id);EDIT={id,card:JSON.parse(JSON.stringify(p.card)),escolha:p.ofertas.map(()=>'prop'),outro:p.ofertas.map(o=>o.desagio),m50:p.card.modelo==='Modelo 50%',flex:false,flexV:''};
+  const p=get(id);EDIT={id,prec:!!p.calc.prec,card:JSON.parse(JSON.stringify(p.card)),escolha:p.ofertas.map(()=>'prop'),outro:p.ofertas.map(o=>o.desagio),m50:p.card.modelo==='Modelo 50%',flex:false,flexV:''};
   drawEdit();
+}
+function recEdit(p,cc){
+  if(!EDIT.prec)return calcCard(cc);
+  const inc=numPct(cc.incExcCli);
+  return {prec:true,prazo:null,corr:null,creditos:p.ofertas.map((o,i)=>{const base=o.base??o.calculado;const d=base+inc;const liq=p.calc.creditos[i].liq;return {tipo:o.tipo,desagio:d,base,lim:-Infinity,somaInc:0,liq,valor:liq*(1-d/100)};})};
 }
 function drawEdit(){
   const old=layer.querySelector('.drawer');const st=old?old.scrollTop:0;
@@ -816,23 +823,26 @@ function drawEdit(){
   const crf=c.creditos.map((cr,i)=>{const o=orig.creditos[i];return `<div class="field"><label>Tipo de crédito ${i+1}</label><select class="select ${cr.tipo!==o.tipo?'changed':''}" data-ecr="${i}" data-k="tipo">${TIPOS_CREDITO.map(x=>`<option ${x===cr.tipo?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Faixa de valor</label><input class="input" value="${faixaValor(cr.bruto)}" disabled></div><div class="field"><label>Valor bruto, ${cr.tipo}</label><input class="input ${cr.bruto!==o.bruto?'changed':''}" data-ecr="${i}" data-k="bruto" value="${cr.bruto}"></div>
     <div class="field"><label>Desconto de IR, ${cr.tipo}</label><select class="select ${cr.ir!==o.ir?'changed':''}" data-ecr="${i}" data-k="ir">${['3%','PJ 1,5%','Não'].map(x=>`<option ${x===cr.ir?'selected':''}>${x}</option>`).join('')}</select></div>`;}).join('');
   const cc=Object.assign({},c,{modelo:EDIT.m50?'Modelo 50%':(orig.modelo==='Modelo 50%'?'Não aguarda':orig.modelo)});
-  const rec=calcCard(cc);
+  const rec=recEdit(p,cc);
   const cmp=rec.perdido?`<div class="alert al-err">${ic('alert',18)}<div>Com esses campos, o prazo passa de ${P.prazoMax} meses. A precificação não gera proposta.</div></div>`:
    p.ofertas.map((o,i)=>{const r=rec.creditos[i];const lim=r.lim+r.somaInc;const esc_=EDIT.escolha[i];const val=esc_==='prop'?o.desagio:esc_==='rec'?r.desagio:parseFloat(String(EDIT.outro[i]).replace(',','.'));
      return `<div class="card" style="margin-bottom:10px"><h4 style="margin-top:0">${o.tipo}</h4>
      <div class="radio-card ${esc_==='prop'?'on':''}" data-action="eesc" data-i="${i}" data-v="prop"><input type="radio" ${esc_==='prop'?'checked':''}><div><b>Deságio da proposta: ${pct(o.desagio)}</b></div></div>
-     <div class="radio-card ${esc_==='rec'?'on':''}" data-action="eesc" data-i="${i}" data-v="rec"><input type="radio" ${esc_==='rec'?'checked':''}><div><b>Deságio recalculado: <span class="${Math.abs(r.desagio-o.desagio)>0.001?'diffv':''}">${pct(r.desagio)}</span></b><div class="sub">Com os campos alterados. Prazo ${rec.prazo} meses, tabela ${rec.corr}.</div></div></div>
+     <div class="radio-card ${esc_==='rec'?'on':''}" data-action="eesc" data-i="${i}" data-v="rec"><input type="radio" ${esc_==='rec'?'checked':''}><div><b>Deságio recalculado: <span class="${Math.abs(r.desagio-o.desagio)>0.001?'diffv':''}">${pct(r.desagio)}</span></b><div class="sub">${rec.prec?'Deságio informado na criação mais o incremento de exceção do cliente.':'Com os campos alterados. Prazo '+rec.prazo+' meses, tabela '+rec.corr+'.'}${numPct(c.incExcCli)&&!(rec.excFixo)?' Inclui +'+pct(numPct(c.incExcCli))+' de exceção do cliente.':''}</div></div></div>
      <div class="radio-card ${esc_==='outro'?'on':''}" data-action="eesc" data-i="${i}" data-v="outro"><input type="radio" ${esc_==='outro'?'checked':''}><div style="flex:1"><b>Outro deságio</b><div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input class="input" style="width:100px;height:30px" data-eoutro="${i}" value="${esc(EDIT.outro[i])}"> %</div></div></div>
      ${!isNaN(val)&&val<lim-0.001?`<div class="alert al-warn" style="margin:0">${ic('alert',18)}<div>Abaixo do limite inferior (${pct(lim)}). Fica a seu critério, sem aprovação, e o sistema registra o valor calculado, o valor enviado e o motivo.</div></div>`:''}</div>`;}).join('');
   layer.innerHTML=`<div class="overlay" data-action="close-layer"><div class="drawer">
   <h3>Editar proposta ${p.id}</h3><p class="lead">Os campos alterados ficam só na proposta. O card do Ploomes mantém o que a Análise preencheu.</p>
-  <h4>Campos de entrada da precificação (RPV)</h4>
-  <div class="form-grid">${EDIT_FIELDS.map(fld).join('')}${crf}</div>
-  <h4>Modelo e deságio flexível</h4>
-  <div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:8px">
+  ${EDIT.prec?'':`<h4>Campos de entrada da precificação (RPV)</h4>
+  <div class="form-grid">${EDIT_FIELDS.map(fld).join('')}${crf}</div>`}
+  <h4>Incremento de exceção do cliente</h4>
+  <div class="field" style="max-width:260px"><label>Incremento de exceção do cliente (%)</label><input class="input ${numPct(c.incExcCli)!==numPct(orig.incExcCli)?'changed':''}" data-ef="incExcCli" value="${esc(c.incExcCli??'')}" placeholder="Opcional" ${rec.excFixo?'disabled':''}></div>
+  <div class="sub" style="margin:4px 0 8px">${rec.excFixo?'Cliente com deságio fixo: a precificação não soma incrementos.':'Use quando o cliente tem uma exceção com incremento. A automação não aplica esse incremento sozinha. O valor fica só na proposta e não volta para o card do Ploomes.'}</div>
+  ${EDIT.prec?'':`<h4>Modelo e deságio flexível</h4>`}
+  ${EDIT.prec?'':`<div style="display:flex;gap:24px;flex-wrap:wrap;margin-bottom:8px">
     <span class="switch ${EDIT.m50?'on':''}" data-action="em50"><i></i>Modelo 50%</span>
     <span class="switch ${EDIT.flex?'on':''}" data-action="eflex"><i></i>Deságio flexível</span>
-  </div>
+  </div>`}
   ${EDIT.flex?`<div class="field" style="max-width:220px;margin-bottom:8px"><label>Deságio flexível negociado (%)</label><input class="input" data-eflexv value="${esc(EDIT.flexV)}"></div><div class="sub" style="margin-bottom:8px">Negociado pela closer, sem critério automático.</div>`:''}
   <h4>Deságio da proposta</h4>${cmp}
   <div class="field" style="margin-top:8px"><label>Motivo do ajuste (obrigatório)</label><select class="select" id="e-mot"><option value="">Selecione</option>${MOTIVOS_AJUSTE.map(m=>`<option>${m}</option>`).join('')}</select><span class="sub" id="e-err"></span></div>
@@ -844,13 +854,14 @@ function saveEdit(){
   const p=get(EDIT.id);const mot=layer.querySelector('#e-mot');
   if(!mot.value){mot.classList.add('err');layer.querySelector('#e-err').innerHTML='<span style="color:var(--red500)">Escolha o motivo do ajuste.</span>';return;}
   const cc=Object.assign({},EDIT.card,{modelo:EDIT.m50?'Modelo 50%':(p.card.modelo==='Modelo 50%'?'Não aguarda':p.card.modelo)});
-  const rec=calcCard(cc);if(rec.perdido){return;}
+  const rec=recEdit(p,cc);if(rec.perdido){return;}
   const det=[];
   p.ofertas.forEach((o,i)=>{const r=rec.creditos[i];const e=EDIT.escolha[i];const nv=e==='prop'?o.desagio:e==='rec'?r.desagio:parseFloat(String(EDIT.outro[i]).replace(',','.'));
     if(Math.abs(nv-o.desagio)>0.001)det.push(o.tipo+': '+pct(o.desagio)+' para '+pct(nv));
-    o.calculado=r.desagio;o.desagio=nv;const liq=r.liq;o.valor=liq*(1-nv/100)*(cc.modelo==='Modelo 50%'?0.5:1);});
-  p.card=cc;p.calc=rec;
-  log(p,'Closer A',det.length?'Editou deságio':'Editou a proposta',(det.join('; ')||'Campos de entrada alterados')+'. Motivo: '+mot.value+'.');
+    if(EDIT.prec&&o.base==null)o.base=r.base;o.calculado=r.desagio;o.desagio=nv;const liq=r.liq;o.valor=liq*(1-nv/100)*(cc.modelo==='Modelo 50%'?0.5:1);});
+  const incTxt=numPct(cc.incExcCli)!==numPct(p.card.incExcCli)?' Incremento de exceção do cliente: '+(numPct(cc.incExcCli)?pct(numPct(cc.incExcCli)):'removido')+'.':'';
+  p.card=cc;if(!EDIT.prec)p.calc=rec;
+  log(p,'Closer A',det.length?'Editou deságio':'Editou a proposta',(det.join('; ')||'Campos de entrada alterados')+'.'+incTxt+' Motivo: '+mot.value+'.');
   if(p.status==='Aguardando envio'){}
   closeLayer();toast('Proposta atualizada','Valor calculado, valor enviado e motivo registrados.');render();
 }
