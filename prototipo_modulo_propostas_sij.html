@@ -194,7 +194,6 @@ ul.plain li{margin-bottom:4px}
     <button class="nav-item muted">Processos</button>
     <button class="nav-item muted">Tribunais</button>
     <button class="nav-item muted">Devedores</button>
-    <button class="nav-item" data-action="nav" data-v="excecoes" id="nav-excecoes">Exceções do cliente</button>
     <button class="nav-item" data-action="nav" data-v="propostas" id="nav-propostas">Propostas <span class="new-chip">NOVO</span></button>
     <button class="nav-item" data-action="nav" data-v="parametros" id="nav-parametros">Parâmetros de precificação <span class="new-chip">NOVO</span></button>
   </aside>
@@ -316,10 +315,7 @@ function renderExcecoes(){
   const rows=lista.map(x=>{const st=excSituacao(x);const vig=new Date(x.de+'T12:00:00').toLocaleDateString('pt-BR')+(x.ate?' a '+new Date(x.ate+'T12:00:00').toLocaleDateString('pt-BR'):' em diante');
     return `<tr><td><b>${esc(x.cliente)}</b><div class="sub">${x.id}</div></td><td>${esc(x.tipo)}<div class="sub"><b>${esc(excValorTxt(x))}</b></div></td><td>${vig}</td><td>${esc(x.motivo)}</td><td>${esc(x.por)}</td><td><span class="badge ${st.c}">${st.t}</span></td><td><div style="display:flex;gap:6px"><button class="btn outline sm" data-action="exc-edit" data-id="${x.id}" ${dis()}>${ic('edit',14)} Editar</button><button class="btn outline sm" data-action="exc-toggle" data-id="${x.id}" ${dis()}>${x.ativa?'Inativar':'Reativar'}</button></div></td></tr>`;}).join('');
   const hist=[...EXC_HIST].sort((a,b)=>b.when-a.when).map(h=>`<tr><td>${dt(h.when)}</td><td>${h.user}</td><td>${esc(h.item)}</td><td>${esc(h.de)}</td><td><b>${esc(h.para)}</b></td><td>${esc(h.motivo)}</td></tr>`).join('');
-  return `<div class="breadcrumb"><span>SIJ</span><span>/</span><span>Exceções do cliente</span></div>
-  <div class="page-header"><div><h1>Exceções do cliente</h1><p>Deságio fixo e crédito pretendido por cliente, lidos pela precificação automática.</p></div>
-  <div style="display:flex;gap:12px;align-items:center"><span class="switch ${S.semPerm?'on':''}" data-action="perm"><i></i>Ver como usuário sem permissão</span><button class="btn primary" data-action="exc-new" ${dis()}>${ic('plus')} Nova exceção</button></div></div>
-  ${S.semPerm?`<div class="alert al-info">${ic('info',18)}<div><strong>Somente leitura</strong>Cadastro e edição restritos aos usuários com a permissão de edição da precificação, a mesma da tela de parâmetros.</div></div>`:''}
+  return `<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px;flex-wrap:wrap"><div><h3 style="margin:0 0 4px;font-size:16px">Exceções do cliente ${tag('Editável','t-edit')}</h3><div class="help" style="margin:0">Deságio fixo e crédito pretendido por cliente. Cada exceção é salva na hora, com vigência e histórico próprios, sem esperar uma nova versão dos parâmetros.</div></div><button class="btn primary" data-action="exc-new" ${dis()}>${ic('plus')} Nova exceção</button></div>
   <div class="alert al-info">${ic('info',18)}<div><strong>Como a precificação usa este cadastro</strong>Deságio fixo: a precificação usa o deságio cadastrado e pula o cálculo do alvo, do limite inferior e de todos os incrementos, inclusive o da Análise de Exceções. Crédito pretendido: define os créditos a precificar quando o campo "Crédito pretendido" do card está vazio; sem exceção, a precificação usa o padrão, que é só os honorários. Uma alteração vale para as próximas precificações, e as propostas já geradas não mudam.</div></div>
   <div class="toolbar"><div class="field search-wrap"><label>Buscar cliente</label>${ic('search')}<input class="input" id="exq" placeholder="Nome do cliente" value="${esc(S.excQ||'')}"></div></div>
   <div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Exceção</th><th>Vigência</th><th>Motivo</th><th>Cadastrada por</th><th>Situação</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7"><div class="empty">Nenhuma exceção encontrada.</div></td></tr>'}</tbody></table></div>
@@ -523,12 +519,10 @@ const root=document.getElementById('root'),layer=document.getElementById('layer'
 function render(){
   document.getElementById('nav-propostas').classList.toggle('active',S.mod==='propostas');
   document.getElementById('nav-parametros').classList.toggle('active',S.mod==='parametros');
-  document.getElementById('nav-excecoes').classList.toggle('active',S.mod==='excecoes');
   document.getElementById('top-ctx').textContent=S.mod==='propostas'?'Acesso definido no módulo de permissões do SIJ':'Edição restrita à permissão de edição da precificação';
   document.getElementById('instab-slot').innerHTML=S.instab?`<div class="instab">${ic('alert',18)}<span><b>Instabilidade na integração com o Ploomes.</b> Propostas podem atrasar ou não ser geradas. Confira a coluna Verificação manual antes de montar uma proposta à mão.</span></div>`:'';
   document.getElementById('btn-instab').classList.toggle('on',S.instab);
   if(S.mod==='parametros')root.innerHTML=renderParams();
-  else if(S.mod==='excecoes')root.innerHTML=renderExcecoes();
   else root.innerHTML=S.view==='detail'?renderDetail():renderList();
 }
 
@@ -655,7 +649,7 @@ function renderAvulsa(p){
     ${kv('Tipo de devedor',c.tipoDevedor)}${kv('Devedor',esc(c.devedor))}${kv('Tribunal e UF',c.tribunal+' / '+c.uf)}${kv('Vara ou juizado',c.rito+', '+esc(c.vara))}
     ${kv('Etapa do processo',esc(c.fase))}${kv('Correção e juros',esc(c.correcao)+', juros '+esc(c.juros),'Tabela: '+k.corr)}${kv('Modelo',esc(c.modelo),'Etiquetas do card')}${kv('Créditos',c.creditos.map(x=>x.tipo).join(' e '),c.creditoOrigem||'Crédito pretendido do card, exceção do cliente ou padrão')}
   </div></div>`;
-  const fx=k.excFixo;const excAl=fx?`<div class="alert al-warn" style="margin-top:16px">${ic('alert',18)}<div><strong>Exceção do cliente: deságio fixo de ${pct(fx.valor)} (${fx.id})</strong>A precificação usou o deságio cadastrado na tela de exceções e pulou o cálculo do alvo, do limite inferior e de todos os incrementos.</div></div>`:'';
+  const fx=k.excFixo;const excAl=fx?`<div class="alert al-warn" style="margin-top:16px">${ic('alert',18)}<div><strong>Exceção do cliente: deságio fixo de ${pct(fx.valor)} (${fx.id})</strong>A precificação usou o deságio cadastrado em Exceções do cliente, na tela de parâmetros, e pulou o cálculo do alvo, do limite inferior e de todos os incrementos.</div></div>`:'';
   const rows=k.creditos.map((r,i)=>{const o=p.ofertas[i];const aj=Math.abs(o.desagio-o.calculado)>0.001;
     return `<tr><td><b>${r.tipo}</b></td><td class="num">${brl(r.bruto)}</td><td class="num">${brl(r.ir)}<div class="sub">${r.irOpt}</div></td><td class="num">${brl(r.liq)}</td><td class="num">${k.prazo} meses</td><td class="num">${r.fixo?'-':pct(r.lim+r.somaInc)}</td><td class="num">${r.fixo?'-':pct(r.alvo+r.somaInc)}</td><td class="num">${r.fixo?'-':pct(r.sug+r.somaInc)}</td><td class="num"><b>${pct(o.desagio)}</b>${aj?`<div class="sub">calculado ${pct(o.calculado)}</div>`:''}</td><td class="num"><b>${brl(o.valor)}</b></td></tr>`;}).join('');
   const tot=k.creditos.length>1?`<tr class="tot"><td>Total</td><td class="num">${brl(k.creditos.reduce((a,b)=>a+b.bruto,0))}</td><td class="num">${brl(k.creditos.reduce((a,b)=>a+b.ir,0))}</td><td class="num">${brl(k.creditos.reduce((a,b)=>a+b.liq,0))}</td><td colspan="5"></td><td class="num">${brl(p.ofertas.reduce((a,b)=>a+b.valor,0))}</td></tr>`:'';
@@ -978,8 +972,8 @@ function doManual(){
 function dis(){return S.semPerm?'disabled':'';}
 function inp(v,extra=''){return `<input value="${esc(v)}" ${dis()} ${extra}>`;}
 function renderParams(){
-  const tabs=[['visao','Como o cálculo usa'],['desagio','Deságio'],['prazo','Prazo'],['incr','Incrementos'],['prec','Precatório'],['proposta','Proposta'],['hist','Histórico']];
-  let body={visao:pVisao,desagio:pDesagio,prazo:pPrazo,incr:pIncr,prec:pPrec,proposta:pProposta,hist:pHist}[S.ptab]();
+  const tabs=[['visao','Como o cálculo usa'],['desagio','Deságio'],['prazo','Prazo'],['incr','Incrementos'],['prec','Precatório'],['excecoes','Exceções do cliente'],['proposta','Proposta'],['hist','Histórico']];
+  let body={visao:pVisao,desagio:pDesagio,prazo:pPrazo,incr:pIncr,prec:pPrec,excecoes:renderExcecoes,proposta:pProposta,hist:pHist}[S.ptab]();
   return `<div class="breadcrumb"><span>SIJ</span><span>/</span><span>Parâmetros de precificação</span></div>
   <div class="page-header"><div><h1>Parâmetros de precificação</h1><p>Valores que a automação lê para calcular prazo, deságio e incrementos, e as configurações da proposta.</p></div></div>
   <div class="verbar"><span class="badge b-ok">Em vigor</span><span class="sub" style="margin:0"><b style="color:var(--text-dark)">Versão ${P.versao}</b>, vigente desde ${P.vigencia}. Cada proposta grava a versão usada.</span><span class="sp"></span>
@@ -1008,7 +1002,6 @@ function pVisao(){
    <div class="card"><h3>Fora desta tela</h3><ul class="plain">
     <li>${tag('Módulo Tribunais','t-card')} incrementos de tribunal e vara, ajuste por rito, tribunal e UF, tempos médios do CNJ.</li>
     <li>${tag('Cadastro de devedores','t-card')} ajuste de prazo por devedor.</li>
-    <li>${tag('Exceções do cliente','t-card')} deságio fixo e crédito pretendido.</li>
     <li>${tag('Vem do card','t-card')} IR, valor líquido e descontos; risco do devedor; VAAS (cliente, autor e perito); incremento da Análise de Exceções; dados bancários e depósito; correção, fase, tribunal, vara e etiquetas de modelo.</li></ul></div></div>`;
 }
 function pDesagio(){
